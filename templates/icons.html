@@ -1,0 +1,18 @@
+{% macro weather_icon(code) -%}
+{%- set names = {
+  '01d': 'sun',        '01n': 'moon',
+  '02d': 'sun-cloud',  '02n': 'moon-cloud',
+  '03d': 'cloud',      '03n': 'cloud',
+  '04d': 'clouds',     '04n': 'clouds',
+  '09d': 'rain',       '09n': 'rain',
+  '10d': 'sun-rain',   '10n': 'moon-rain',
+  '11d': 'storm',      '11n': 'storm',
+  '13d': 'snow',       '13n': 'snow',
+  '50d': 'mist',       '50n': 'mist'
+} -%}
+<svg class="wi" viewBox="0 0 64 64" aria-hidden="true"><use href="#wi-{{ names.get(code, 'cloud') }}"></use></svg>
+{%- endmacro %}
+
+{% macro ui_icon(name) -%}
+<svg class="ui" viewBox="0 0 24 24" aria-hidden="true"><use href="#ui-{{ name }}"></use></svg>
+{%- endmacro %}

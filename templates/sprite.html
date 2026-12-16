@@ -1,0 +1,189 @@
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="g-cloud" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cdd8e6"/>
+    </linearGradient>
+    <linearGradient id="g-cloud-dark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b9c5d6"/><stop offset="1" stop-color="#8797ad"/>
+    </linearGradient>
+    <radialGradient id="g-sun" cx="40%" cy="35%" r="75%">
+      <stop offset="0" stop-color="#fff2a8"/><stop offset="1" stop-color="#ffb100"/>
+    </radialGradient>
+    <linearGradient id="g-moon" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff8dc"/><stop offset="1" stop-color="#f2dc92"/>
+    </linearGradient>
+    <linearGradient id="g-drop" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8fd0ff"/><stop offset="1" stop-color="#2f8ceb"/>
+    </linearGradient>
+    <linearGradient id="g-bolt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe86e"/><stop offset="1" stop-color="#ffb000"/>
+    </linearGradient>
+
+    <path id="p-cloud" d="M17 46a9 9 0 0 1 0-18a13 13 0 0 1 25-3a10 10 0 0 1 4 21z"/>
+    <path id="p-drop" d="M0-7C3.5-3 6-.5 6 3a6 6 0 0 1-12 0C-6-.5-3.5-3 0-7z"/>
+    <path id="p-bolt" d="M36 34L26 48h7l-4 12 13-17h-7l4-9z"/>
+    <path id="p-moon" d="M42 10A22 22 0 1 0 54 40A17 17 0 0 1 42 10z"/>
+    <path id="p-flake" d="M0-4.5V4.5M-3.9-2.25L3.9 2.25M-3.9 2.25L3.9-2.25"/>
+    <g id="p-sun">
+      <path fill="none" stroke="#ffb100" stroke-width="3.4"
+            d="M50 32h6M44.7 44.7l4.3 4.3M32 50v6M19.3 44.7l-4.3 4.3M14 32H8M19.3 19.3l-4.3-4.3M32 14V8M44.7 19.3l4.3-4.3"/>
+      <circle cx="32" cy="32" r="12" fill="url(#g-sun)"/>
+    </g>
+  </defs>
+
+  <symbol id="wi-sun" viewBox="0 0 64 64">
+    <g stroke="#26384d" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <use href="#p-sun"/>
+    </g>
+  </symbol>
+
+  <symbol id="wi-moon" viewBox="0 0 64 64">
+    <g stroke="#26384d" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <use href="#p-moon" fill="url(#g-moon)" transform="translate(-2 2)"/>
+    </g>
+  </symbol>
+
+  <symbol id="wi-cloud" viewBox="0 0 64 64">
+    <g stroke="#26384d" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <use href="#p-cloud" fill="url(#g-cloud)" transform="translate(1 3)"/>
+    </g>
+  </symbol>
+
+  <symbol id="wi-clouds" viewBox="0 0 64 64">
+    <g stroke="#26384d" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <use href="#p-cloud" fill="url(#g-cloud-dark)" transform="translate(12 0) scale(.85)"/>
+      <use href="#p-cloud" fill="url(#g-cloud)" transform="translate(-4 10) scale(.98)"/>
+    </g>
+  </symbol>
+
+  <symbol id="wi-sun-cloud" viewBox="0 0 64 64">
+    <g stroke="#26384d" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <g transform="translate(-1 -3) scale(.72)"><use href="#p-sun"/></g>
+      <use href="#p-cloud" fill="url(#g-cloud)" transform="translate(10 14) scale(.88)"/>
+    </g>
+  </symbol>
+
+  <symbol id="wi-moon-cloud" viewBox="0 0 64 64">
+    <g stroke="#26384d" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <use href="#p-moon" fill="url(#g-moon)" transform="translate(-4 -3) scale(.7)"/>
+      <use href="#p-cloud" fill="url(#g-cloud)" transform="translate(10 14) scale(.88)"/>
+    </g>
+  </symbol>
+
+  <symbol id="wi-rain" viewBox="0 0 64 64">
+    <g stroke="#26384d" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <use href="#p-cloud" fill="url(#g-cloud-dark)" transform="translate(1 -3)"/>
+      <use href="#p-drop" fill="url(#g-drop)" transform="translate(21 54) scale(.7)"/>
+      <use href="#p-drop" fill="url(#g-drop)" transform="translate(32 58) scale(.7)"/>
+      <use href="#p-drop" fill="url(#g-drop)" transform="translate(43 54) scale(.7)"/>
+    </g>
+  </symbol>
+
+  <symbol id="wi-sun-rain" viewBox="0 0 64 64">
+    <g stroke="#26384d" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <g transform="translate(-1 -3) scale(.66)"><use href="#p-sun"/></g>
+      <use href="#p-cloud" fill="url(#g-cloud)" transform="translate(10 8) scale(.88)"/>
+      <use href="#p-drop" fill="url(#g-drop)" transform="translate(27 55) scale(.6)"/>
+      <use href="#p-drop" fill="url(#g-drop)" transform="translate(38 59) scale(.6)"/>
+      <use href="#p-drop" fill="url(#g-drop)" transform="translate(49 55) scale(.6)"/>
+    </g>
+  </symbol>
+
+  <symbol id="wi-moon-rain" viewBox="0 0 64 64">
+    <g stroke="#26384d" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <use href="#p-moon" fill="url(#g-moon)" transform="translate(-5 -4) scale(.66)"/>
+      <use href="#p-cloud" fill="url(#g-cloud)" transform="translate(10 8) scale(.88)"/>
+      <use href="#p-drop" fill="url(#g-drop)" transform="translate(27 55) scale(.6)"/>
+      <use href="#p-drop" fill="url(#g-drop)" transform="translate(38 59) scale(.6)"/>
+      <use href="#p-drop" fill="url(#g-drop)" transform="translate(49 55) scale(.6)"/>
+    </g>
+  </symbol>
+
+  <symbol id="wi-storm" viewBox="0 0 64 64">
+    <g stroke="#26384d" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <use href="#p-cloud" fill="url(#g-cloud-dark)" transform="translate(1 -6)"/>
+      <use href="#p-drop" fill="url(#g-drop)" transform="translate(19 54) scale(.55)"/>
+      <use href="#p-drop" fill="url(#g-drop)" transform="translate(49 54) scale(.55)"/>
+      <use href="#p-bolt" fill="url(#g-bolt)"/>
+    </g>
+  </symbol>
+
+  <symbol id="wi-snow" viewBox="0 0 64 64">
+    <g stroke="#26384d" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <use href="#p-cloud" fill="url(#g-cloud)" transform="translate(1 -4)"/>
+    </g>
+    <g fill="none" stroke="#a9deff" stroke-width="2.6" stroke-linecap="round">
+      <use href="#p-flake" transform="translate(21 53)"/>
+      <use href="#p-flake" transform="translate(32 59)"/>
+      <use href="#p-flake" transform="translate(43 53)"/>
+    </g>
+  </symbol>
+
+  <symbol id="wi-mist" viewBox="0 0 64 64">
+    <g stroke="#26384d" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <use href="#p-cloud" fill="url(#g-cloud)" transform="translate(2 -2)"/>
+    </g>
+    <path d="M12 51h26M22 58h30" fill="none" stroke="#e8f0f9" stroke-width="3.2" stroke-linecap="round"/>
+  </symbol>
+
+  <symbol id="ui-home" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>
+    </g>
+  </symbol>
+  <symbol id="ui-thermo" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/>
+    </g>
+  </symbol>
+  <symbol id="ui-calendar" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>
+    </g>
+  </symbol>
+  <symbol id="ui-clock" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>
+    </g>
+  </symbol>
+  <symbol id="ui-search" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
+    </g>
+  </symbol>
+  <symbol id="ui-pin" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>
+    </g>
+  </symbol>
+  <symbol id="ui-droplet" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>
+    </g>
+  </symbol>
+  <symbol id="ui-wind" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"/>
+    </g>
+  </symbol>
+  <symbol id="ui-gauge" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4.5 18a9 9 0 1 1 15 0"/><path d="M12 14.5l4-5"/><circle cx="12" cy="15" r="1.2"/>
+    </g>
+  </symbol>
+  <symbol id="ui-eye" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+    </g>
+  </symbol>
+  <symbol id="ui-sunrise" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M17 18a5 5 0 0 0-10 0M12 2v7M4.22 10.22l1.42 1.42M1 18h2M21 18h2M18.36 11.64l1.42-1.42M23 22H1M8 6l4-4 4 4"/>
+    </g>
+  </symbol>
+  <symbol id="ui-sunset" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M17 18a5 5 0 0 0-10 0M12 9V2M4.22 10.22l1.42 1.42M1 18h2M21 18h2M18.36 11.64l1.42-1.42M23 22H1M16 5l-4 4-4-4"/>
+    </g>
+  </symbol>
+</svg>

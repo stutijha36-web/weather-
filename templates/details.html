@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "icons.html" import weather_icon, ui_icon %}
+
+{% block title %}Weather details - Weather System{% endblock %}
+{% block theme %}{{ weather.theme if weather else 'clear-day' }}{% endblock %}
+
+{% block content %}
+
+{% if error %}
+<div class="alert" role="alert">
+  {{ error }} <a href="{{ url_for('index') }}">Go to Home and search</a>
+</div>
+{% endif %}
+
+{% if weather %}
+<section class="now now-compact">
+  <h1 class="now-place">{{ ui_icon('pin') }}{{ weather.city }}{% if weather.country %}, {{ weather.country }}{% endif %}</h1>
+  <div class="now-icon">{{ weather_icon(weather.icon) }}</div>
+  <p class="now-temp">{{ weather.temp }}°</p>
+  <p class="now-cond">{{ weather.description }}</p>
+  <p class="now-hl">H:{{ weather.temp_max }}°&nbsp;&nbsp;L:{{ weather.temp_min }}°</p>
+  <p class="now-feels glass">Feels like {{ weather.feels_like }}°</p>
+</section>
+
+<section class="tiles" aria-label="Weather details">
+  <div class="tile glass">
+    <p class="tile-label">{{ ui_icon('droplet') }}Humidity</p>
+    <p class="tile-value">{{ weather.humidity }}<span>%</span></p>
+  </div>
+  <div class="tile glass">
+    <p class="tile-label">{{ ui_icon('wind') }}Wind speed</p>
+    <p class="tile-value">{{ weather.wind_speed }}<span>km/h</span></p>
+  </div>
+  <div class="tile glass">
+    <p class="tile-label">{{ ui_icon('gauge') }}Pressure</p>
+    <p class="tile-value">{{ weather.pressure }}<span>hPa</span></p>
+  </div>
+  <div class="tile glass">
+    <p class="tile-label">{{ ui_icon('eye') }}Visibility</p>
+    <p class="tile-value">{{ weather.visibility }}<span>km</span></p>
+  </div>
+  <div class="tile glass">
+    <p class="tile-label">{{ ui_icon('sunrise') }}Sunrise</p>
+    <p class="tile-value">{{ weather.sunrise }}</p>
+  </div>
+  <div class="tile glass">
+    <p class="tile-label">{{ ui_icon('sunset') }}Sunset</p>
+    <p class="tile-value">{{ weather.sunset }}</p>
+  </div>
+</section>
+
+<p class="more-link center"><a href="{{ url_for('forecast', city=weather.city) }}">See the 5-day forecast for {{ weather.city }}</a></p>
+{% endif %}
+
+{% endblock %}

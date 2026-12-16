@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% from "icons.html" import weather_icon, ui_icon %}
+
+{% block title %}Forecast - Weather  System{% endblock %}
+{% block theme %}{{ forecast_data.theme if forecast_data else 'clear-day' }}{% endblock %}
+
+{% block content %}
+
+<header class="page-head">
+  {% if forecast_data %}
+  <p class="now-place">{{ ui_icon('pin') }}{{ forecast_data.city }}{% if forecast_data.country %}, {{ forecast_data.country }}{% endif %}</p>
+  {% endif %}
+  <h1 class="page-title">Forecast</h1>
+</header>
+
+{% if error %}
+<div class="alert" role="alert">
+  {{ error }} <a href="{{ url_for('index') }}">Go to Home and search</a>
+</div>
+{% endif %}
+
+{% if forecast_data %}
+<section class="card glass">
+  <h2 class="card-title">{{ ui_icon('clock') }}Next 24 hours</h2>
+  <div class="hourly">
+    {% for h in forecast_data.hourly %}
+    <div class="hour">
+      <span class="hour-time">{{ h.time }}</span>
+      {{ weather_icon(h.icon) }}
+      <span class="hour-temp">{{ h.temp }}°</span>
+      <span class="hour-rain">{% if h.rain_chance >= 10 %}{{ ui_icon('droplet') }}{{ h.rain_chance }}%{% endif %}</span>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="card glass">
+  <h2 class="card-title">{{ ui_icon('calendar') }}Next 5 days</h2>
+  <ul class="days">
+    {% for day in forecast_data.days %}
+    <li class="day-row">
+      <div class="day-name">{{ day.day_name }}<small>{{ day.description }}</small></div>
+      <div class="day-rain">{{ ui_icon('droplet') }}{{ day.rain_chance }}%</div>
+      <div class="day-icon">{{ weather_icon(day.icon) }}</div>
+      <div class="day-temps"><b>{{ day.temp_max }}°</b><span>{{ day.temp_min }}°</span></div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+
+<p class="more-link center"><a href="{{ url_for('details', city=forecast_data.city) }}">See today's full details for {{ forecast_data.city }}</a></p>
+{% endif %}
+
+{% endblock %}

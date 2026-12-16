@@ -1,0 +1,37 @@
+{% from "icons.html" import ui_icon %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>{% block title %}Weather System{% endblock %}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@200;300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="theme-{% block theme %}clear-day{% endblock %}">
+
+  {% include "sprite.html" %}
+
+  <div class="fx" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('index') }}">WeatherNow</a>
+    <nav class="nav glass" aria-label="Main">
+      <a href="{{ url_for('index') }}" {% if request.endpoint == 'index' %}aria-current="page"{% endif %}>{{ ui_icon('home') }}<span>Home</span></a>
+      <a href="{{ url_for('details', city=last_city) }}" {% if request.endpoint == 'details' %}aria-current="page"{% endif %}>{{ ui_icon('thermo') }}<span>Details</span></a>
+      <a href="{{ url_for('forecast', city=last_city) }}" {% if request.endpoint == 'forecast' %}aria-current="page"{% endif %}>{{ ui_icon('calendar') }}<span>Forecast</span></a>
+      <a href="{{ url_for('history') }}" {% if request.endpoint == 'history' %}aria-current="page"{% endif %}>{{ ui_icon('clock') }}<span>History</span></a>
+    </nav>
+  </header>
+
+  <main class="page">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="footer">
+    Weather data from <a href="https://openweathermap.org" target="_blank" rel="noopener">OpenWeatherMap</a>
+  </footer>
+
+  <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>

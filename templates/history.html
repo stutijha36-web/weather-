@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "icons.html" import ui_icon %}
+
+{% block title %}Search history - Weather Information System{% endblock %}
+
+{% block content %}
+
+<header class="page-head">
+  <h1 class="page-title">History</h1>
+  <p class="soft">Cities you searched recently. Select one to see its weather again.</p>
+</header>
+
+{% if searches %}
+<div class="history-bar">
+  <p class="soft">{{ searches|length }} saved {{ 'city' if searches|length == 1 else 'cities' }}</p>
+  <form method="post" action="{{ url_for('clear_history') }}" data-confirm="Delete all search history?">
+    <button type="submit" class="pill pill-small pill-danger">Clear all</button>
+  </form>
+</div>
+
+<ul class="history-list glass">
+  {% for item in searches %}
+  <li class="history-item">
+    <div>
+      <p class="history-city">{{ ui_icon('pin') }}{{ item.city }}{% if item.country %}, {{ item.country }}{% endif %}</p>
+            <p class="history-time"><time class="local-time" datetime="{{ item.searched_at }}">{{ item.searched_text }}</time></p>
+    </div>
+    <div class="history-actions">
+      <a class="pill pill-small pill-solid" href="{{ url_for('index', city=item.city) }}">View weather</a>
+      <form method="post" action="{{ url_for('delete_history_item', search_id=item.id) }}">
+        <button type="submit" class="pill pill-small glass">Remove</button>
+      </form>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<div class="empty glass">
+  <p class="empty-title">No searches yet</p>
+  <p><a href="{{ url_for('index') }}">Search for a city</a> and it will appear here.</p>
+</div>
+{% endif %}
+
+{% endblock %}
