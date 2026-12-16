@@ -4,57 +4,109 @@ from flask import Flask, render_template, request, session, redirect, url_for
 
 import config
 import search_history
-from weather_services import get_current_weather, get_forecast, WeatherError 
+from weather_services import find_places, get_current_weather, get_forecast, WeatherError
 
 app = Flask(__name__, static_folder="public", static_url_path="")
 app.secret_key = config.SECRET_KEY
 app.permanent_session_lifetime = timedelta(days=30)
 
 
+@app.template_filter("label")
+def place_label(place):
+    parts = [place.get("name", ""), place.get("state", ""), place.get("country", "")]
+    return ", ".join(part for part in parts if part)
+
+
 @app.context_processor
-def add_last_city():
-    return {"last_city": session.get("last_city")}
+def add_last_place():
+    return {"last_place": session.get("last_place")}
 
 
-def pick_city():
-    return request.args.get("city") or session.get("last_city")
+def same_spot(a, b):
+    return round(a["lat"], 2) == round(b["lat"], 2) and round(a["lon"], 2) == round(b["lon"], 2)
+
+
+def place_from_args():
+    try:
+        lat = float(request.args.get("lat", ""))
+        lon = float(request.args.get("lon", ""))
+    except ValueError:
+        return None
+
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        return None
+
+    return {
+        "name": request.args.get("name", "")[:80],
+        "state": request.args.get("state", "")[:80],
+        "country": request.args.get("country", "")[:4],
+        "lat": round(lat, 4),
+        "lon": round(lon, 4),
+    }
+
+
+def pick_place():
+    return place_from_args() or session.get("last_place")
 
 
 @app.route("/")
 def index():
-    city = request.args.get("city")
+    query = request.args.get("city")
+    place = place_from_args()
+    matches = []
     weather = None
     error = None
+    others = []
 
-    if city is not None:
-        try:
-            weather = get_current_weather(city)
-            search_history.save_search(weather["city"], weather["country"])
-            session["last_city"] = weather["city"]
-        except WeatherError as e:
-            error = str(e)
+    try:
+        if place is None and query is not None:
+            place = find_places(query)
+            matches = [place]
+
+        if place is not None:
+            weather = get_current_weather(place)
+            place = weather["place"]
+            search_history.save_search(place)
+            session["last_place"] = place
+
+            if not matches and place["name"]:
+                try:
+                    matches = find_places(place["name"])
+                except WeatherError:
+                    matches = []
+            others = [m for m in matches if not same_spot(m, place)]
+    except WeatherError as e:
+        error = str(e)
+
+    if query is not None:
+        box_text = query
+    elif weather:
+        box_text = weather["place"]["name"]
+    else:
+        box_text = ""
 
     return render_template(
         "index.html",
         weather=weather,
         error=error,
-        searched_city=city,
+        searched_city=box_text,
+        others=others,
         recent=search_history.get_recent_searches(5),
     )
 
 
 @app.route("/details")
 def details():
-    city = pick_city()
+    place = pick_place()
     weather = None
     error = None
 
-    if not city:
+    if not place:
         error = "No city selected yet. Please search for a city on the Home page first."
     else:
         try:
-            weather = get_current_weather(city)
-            session["last_city"] = weather["city"]
+            weather = get_current_weather(place)
+            session["last_place"] = weather["place"]
         except WeatherError as e:
             error = str(e)
 
@@ -63,16 +115,16 @@ def details():
 
 @app.route("/forecast")
 def forecast():
-    city = pick_city()
+    place = pick_place()
     forecast_data = None
     error = None
 
-    if not city:
+    if not place:
         error = "No city selected yet. Please search for a city on the Home page first."
     else:
         try:
-            forecast_data = get_forecast(city)
-            session["last_city"] = forecast_data["city"]
+            forecast_data = get_forecast(place)
+            session["last_place"] = forecast_data["place"]
         except WeatherError as e:
             error = str(e)
 
@@ -81,7 +133,7 @@ def forecast():
 
 @app.route("/history")
 def history():
-    return render_template("history.html", searches=search_history.get_recent_searches(15))
+    return render_template("history.html", searches=search_history.get_recent_searches(10))
 
 
 @app.route("/history/delete/<int:search_id>", methods=["POST"])
