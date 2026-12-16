@@ -1,3 +1,4 @@
+
 {% extends "base.html" %}
 {% from "icons.html" import weather_icon, ui_icon %}
 
@@ -6,12 +7,24 @@
 
 {% block content %}
 
-<form id="search-form" class="search glass" action="{{ url_for('index') }}" method="get" novalidate>
+<form id="search-form" class="search glass"
+      action="{{ url_for('index') }}" method="get" novalidate>
+
   <span class="search-icon">{{ ui_icon('search') }}</span>
-  <input type="text" id="city-input" name="city" placeholder="Search for a city"
-         value="{{ searched_city or '' }}" autocomplete="off" aria-label="City name">
-  <button type="submit" id="search-btn" class="search-btn">Search</button>
+
+  <input type="text"
+         id="city-input"
+         name="city"
+         placeholder="Search for a city"
+         value="{{ searched_city or '' }}"
+         autocomplete="off"
+         aria-label="City name">
+
+  <button type="submit" id="search-btn" class="search-btn">
+    Search
+  </button>
 </form>
+
 <p id="form-error" class="form-error" role="alert" hidden></p>
 
 {% if error %}
@@ -19,36 +32,78 @@
 {% endif %}
 
 {% if weather %}
+
 <section class="now">
-  <h1 class="now-place">{{ ui_icon('pin') }}{{ weather.city }}{% if weather.country %}, {{ weather.country }}{% endif %}</h1>
-  <div class="now-icon">{{ weather_icon(weather.icon) }}</div>
-  <p class="now-temp">{{ weather.temp }}°</p>
+
+  <h1 class="now-place">
+    {{ ui_icon('pin') }}
+    {{ weather.city }}
+    {% if weather.state %}, {{ weather.state }}{% endif %}
+    {% if weather.country %}, {{ weather.country }}{% endif %}
+  </h1>
+
+  <div class="now-icon">
+    {{ weather_icon(weather.icon) }}
+  </div>
+
+  <p class="now-temp">
+    {{ "%.1f"|format(weather.temp|float) }}°
+  </p>
+
   <p class="now-cond">{{ weather.description }}</p>
-  <p class="now-hl">H:{{ weather.temp_max }}°&nbsp;&nbsp;L:{{ weather.temp_min }}°</p>
-  <p class="now-feels glass">Feels like {{ weather.feels_like }}°</p>
+
+  <p class="now-hl">
+    H:{{ weather.temp_max }}°
+    &nbsp;&nbsp;
+    L:{{ weather.temp_min }}°
+  </p>
+
+  <p class="now-feels glass">
+    Feels like {{ weather.feels_like }}°
+  </p>
 
   <div class="now-actions">
-    <a class="pill glass" href="{{ url_for('details', city=weather.city) }}">{{ ui_icon('thermo') }}Full details</a>
-    <a class="pill glass" href="{{ url_for('forecast', city=weather.city) }}">{{ ui_icon('calendar') }}5-day forecast</a>
+    <a class="pill glass"
+       href="{{ url_for('details', lat=weather.place.lat, lon=weather.place.lon, name=weather.place.name, state=weather.place.state, country=weather.place.country) }}">
+      {{ ui_icon('thermo') }}Full details
+    </a>
+
+    <a class="pill glass"
+       href="{{ url_for('forecast', lat=weather.place.lat, lon=weather.place.lon, name=weather.place.name, state=weather.place.state, country=weather.place.country) }}">
+      {{ ui_icon('calendar') }}5-day forecast
+    </a>
   </div>
+
 </section>
+
 {% elif not error %}
+
 <section class="intro">
   {{ weather_icon('02d') }}
   <h1 class="intro-title">Where to?</h1>
   <p>Search for a city to see today's weather and the next five days.</p>
 </section>
+
 {% endif %}
 
 {% if recent %}
 <section class="recent">
+
   <h2 class="recent-title">Recent searches</h2>
+
   <div class="chips">
     {% for item in recent %}
-    <a class="pill pill-small glass" href="{{ url_for('index', city=item.city) }}">{{ item.city }}</a>
+      <a class="pill pill-small glass"
+         href="{{ url_for('index', lat=item.place.lat, lon=item.place.lon, name=item.place.name, state=item.place.state, country=item.place.country) }}">
+        {{ item.place.name }}
+      </a>
     {% endfor %}
   </div>
-  <p class="more-link"><a href="{{ url_for('history') }}">See all searches</a></p>
+
+  <p class="more-link">
+    <a href="{{ url_for('history') }}">See all searches</a>
+  </p>
+
 </section>
 {% endif %}
 
