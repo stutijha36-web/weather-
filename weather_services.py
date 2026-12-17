@@ -12,7 +12,7 @@ class WeatherError(Exception):
     pass
 
 
-# config.py loads .env before this module reads the key.
+
 API_KEY = os.getenv("GOOGLE_WEATHER_API_KEY", "").strip()
 
 GOOGLE_BASE = "https://weather.googleapis.com/v1"
@@ -26,9 +26,7 @@ SESSION.headers.update({
 TIMEOUT = 20
 
 
-# --------------------------------------------------
-# CITY ALIASES
-# --------------------------------------------------
+
 
 CITY_ALIASES = {
     "goa": "Panaji",
@@ -44,9 +42,7 @@ CITY_ALIASES = {
 }
 
 
-# --------------------------------------------------
-# KNOWN PLACES
-# --------------------------------------------------
+
 
 KNOWN_PLACES = {
     "jibhi": {
@@ -80,9 +76,6 @@ KNOWN_PLACES = {
 }
 
 
-# --------------------------------------------------
-# GENERAL HELPERS
-# --------------------------------------------------
 
 def _normalise_text(value):
     value = str(value or "").strip().lower()
@@ -186,9 +179,7 @@ def _check_key():
         )
 
 
-# --------------------------------------------------
-# TIMEZONE HELPERS
-# --------------------------------------------------
+ 
 
 def _zone(timezone_name):
 
@@ -220,9 +211,7 @@ def _get_timezone(data):
         return "UTC"
 
 
-# --------------------------------------------------
-# KNOWN LOCATION HANDLING
-# --------------------------------------------------
+
 
 def _known_place(city_name, qualifiers=None):
 
@@ -248,9 +237,6 @@ def _known_place(city_name, qualifiers=None):
     return dict(place)
 
 
-# --------------------------------------------------
-# INTERNATIONAL LOCATION MATCHING
-# --------------------------------------------------
 
 def _matches_qualifiers(item, qualifiers):
 
@@ -290,9 +276,7 @@ def _matches_qualifiers(item, qualifiers):
     return True
 
 
-# --------------------------------------------------
-# CITY GEOCODING
-# --------------------------------------------------
+
 
 def _geocode(query, limit=10):
 
@@ -334,9 +318,7 @@ def _geocode(query, limit=10):
     if known:
         return [known]
 
-    # IMPORTANT:
-    # No countryCode restriction.
-    # This allows worldwide city searches.
+    
 
     params = {
         "name": search_name,
@@ -355,7 +337,7 @@ def _geocode(query, limit=10):
             "Check the spelling or include the country."
         )
 
-    # Apply country/state/region qualifiers.
+   
     filtered_results = [
         item for item in results
         if _matches_qualifiers(item, qualifiers)
@@ -370,7 +352,6 @@ def _geocode(query, limit=10):
             "Please check the city, state or country."
         )
 
-    # Prefer exact city-name matches.
     expected_name = _normalise_text(search_name)
 
     exact_matches = [
@@ -381,7 +362,6 @@ def _geocode(query, limit=10):
     if exact_matches:
         results = exact_matches
 
-    # Keep Goa aliases working.
     if search_key in ("goa", "panaji", "panjim"):
 
         goa_results = [
@@ -395,9 +375,6 @@ def _geocode(query, limit=10):
     return results[:limit]
 
 
-# --------------------------------------------------
-# FORMAT LOCATION
-# --------------------------------------------------
 
 def _format_place(item):
 
@@ -459,10 +436,7 @@ def find_places(query, limit=5):
     return places[:limit]
 
 
-# --------------------------------------------------
-# LOCATION VALIDATION
-# --------------------------------------------------
-
+ 
 def _resolve_location(city):
 
     if isinstance(city, dict):
@@ -509,9 +483,7 @@ def _resolve_location(city):
     return place
 
 
-# --------------------------------------------------
-# GOOGLE WEATHER API
-# --------------------------------------------------
+
 
 def _google_request(endpoint, place, extra=None):
 
@@ -533,9 +505,7 @@ def _google_request(endpoint, place, extra=None):
     )
 
 
-# --------------------------------------------------
-# NUMBER HELPERS
-# --------------------------------------------------
+
 
 def _number(obj, key, default=0):
 
@@ -552,9 +522,6 @@ def _degrees(obj):
     return _number(obj, "degrees", 0)
 
 
-# --------------------------------------------------
-# WEATHER CONDITION AND ICON
-# --------------------------------------------------
 
 def _description(data):
 
@@ -605,9 +572,7 @@ def _description(data):
     return description, icon
 
 
-# --------------------------------------------------
-# LOCAL DATE AND TIME
-# --------------------------------------------------
+
 
 def _local_datetime(value, timezone_name):
 
@@ -626,7 +591,7 @@ def _local_datetime(value, timezone_name):
             if value.endswith("Z"):
                 value = value[:-1] + "+00:00"
 
-            # Handle Google's nanosecond timestamps.
+          
             value = re.sub(
                 r"(\.\d{6})\d+(?=(?:[+-]\d{2}:\d{2})?$)",
                 r"\1",
@@ -666,9 +631,6 @@ def _format_time(value, timezone_name):
     return dt.strftime("%I:%M %p")
 
 
-# --------------------------------------------------
-# SUNRISE AND SUNSET
-# --------------------------------------------------
 
 def _get_sun_times(daily_data):
 
@@ -722,9 +684,6 @@ def _get_sun_times(daily_data):
     return sunrise, sunset
 
 
-# --------------------------------------------------
-# PRECIPITATION
-# --------------------------------------------------
 
 def _rain_info(data):
 
@@ -766,9 +725,7 @@ def _rain_info(data):
     return chance, quantity, description
 
 
-# --------------------------------------------------
-# DAILY FORECAST REQUEST
-# --------------------------------------------------
+
 
 def _daily_data(place):
 
@@ -779,9 +736,7 @@ def _daily_data(place):
     )
 
 
-# --------------------------------------------------
-# CURRENT WEATHER
-# --------------------------------------------------
+
 
 def get_current_weather(city):
 
@@ -906,10 +861,6 @@ def get_current_weather(city):
             "Google returned incomplete current weather data."
         ) from exc
 
-
-# --------------------------------------------------
-# WEATHER FORECAST
-# --------------------------------------------------
 
 def get_forecast(city):
 

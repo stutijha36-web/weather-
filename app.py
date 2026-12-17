@@ -31,9 +31,6 @@ app.secret_key = config.SECRET_KEY
 app.permanent_session_lifetime = timedelta(days=30)
 
 
-# --------------------------------------------------
-# TEMPLATE FILTERS
-# --------------------------------------------------
 
 @app.template_filter("label")
 def place_label(place):
@@ -58,9 +55,6 @@ def add_last_place():
     }
 
 
-# --------------------------------------------------
-# LOCATION HELPERS
-# --------------------------------------------------
 
 def same_spot(a, b):
     try:
@@ -96,9 +90,6 @@ def pick_place():
     return place_from_args() or session.get("last_place")
 
 
-# --------------------------------------------------
-# HOME / CITY SEARCH
-# --------------------------------------------------
 
 @app.route("/")
 def index():
@@ -183,9 +174,7 @@ def index():
     )
 
 
-# --------------------------------------------------
-# WEATHER DETAILS
-# --------------------------------------------------
+
 
 @app.route("/details")
 def details():
@@ -221,9 +210,6 @@ def details():
     )
 
 
-# --------------------------------------------------
-# WEATHER FORECAST
-# --------------------------------------------------
 
 @app.route("/forecast")
 def forecast():
@@ -259,9 +245,7 @@ def forecast():
     )
 
 
-# --------------------------------------------------
-# SEARCH HISTORY
-# --------------------------------------------------
+
 
 @app.route("/history")
 def history():
@@ -290,9 +274,6 @@ def clear_history():
     return redirect(url_for("history"))
 
 
-# --------------------------------------------------
-# RUN APPLICATION
-# --------------------------------------------------
 
 if __name__ == "__main__":
     app.run(debug=True)

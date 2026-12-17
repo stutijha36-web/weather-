@@ -4,25 +4,23 @@ venv/
 .venv/
 env/
 
-# Python cache files
 __pycache__/
 *.py[cod]
 *$py.class
 
-# Environment variables and secrets
+
 .env
 .env.*
 !.env.example
 
-# Vercel
+
 .vercel/
 
-# VS Code settings
+
 .vscode/
 
-# OS generated files
+
 .DS_Store
 Thumbs.db
 
-# Logs
 *.log
