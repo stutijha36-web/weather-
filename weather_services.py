@@ -2,7 +2,7 @@
 import os
 import re
 from datetime import datetime, timezone
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import requests
 import config
@@ -20,7 +20,7 @@ GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
 
 SESSION = requests.Session()
 SESSION.headers.update({
-    "User-Agent": "WeatherNow/6.1"
+    "User-Agent": "WeatherNow/7.0"
 })
 
 TIMEOUT = 20
@@ -43,6 +43,10 @@ CITY_ALIASES = {
     "jibhi": "Jibhi"
 }
 
+
+# --------------------------------------------------
+# KNOWN PLACES
+# --------------------------------------------------
 
 KNOWN_PLACES = {
     "jibhi": {
@@ -150,7 +154,7 @@ def _get_json(url, params):
 
         if status == 404:
             raise WeatherError(
-                "Weather information was not found."
+                "Weather information was not found for this location."
             ) from exc
 
         if status == 429:
@@ -183,25 +187,107 @@ def _check_key():
 
 
 # --------------------------------------------------
+# TIMEZONE HELPERS
+# --------------------------------------------------
+
+def _zone(timezone_name):
+
+    try:
+        return ZoneInfo(timezone_name)
+
+    except (ZoneInfoNotFoundError, ValueError, TypeError):
+        return ZoneInfo("UTC")
+
+
+def _get_timezone(data):
+
+    timezone_data = data.get("timeZone") or {}
+
+    timezone_name = (
+        timezone_data.get("id")
+        or "UTC"
+    )
+
+    try:
+        ZoneInfo(timezone_name)
+        return timezone_name
+
+    except (ZoneInfoNotFoundError, ValueError):
+        print(
+            "WARNING: Timezone unavailable:",
+            timezone_name
+        )
+        return "UTC"
+
+
+# --------------------------------------------------
 # KNOWN LOCATION HANDLING
 # --------------------------------------------------
 
-def _known_place(city_name, state_name=""):
+def _known_place(city_name, qualifiers=None):
 
     key = _normalise_text(city_name)
-    state = _normalise_text(state_name)
+    qualifiers = qualifiers or []
 
     place = KNOWN_PLACES.get(key)
 
     if not place:
         return None
 
-    expected_state = _normalise_text(place["state"])
+    for qualifier in qualifiers:
 
-    if state and state != expected_state:
-        return None
+        qualifier = _normalise_text(qualifier)
+
+        if qualifier and qualifier not in (
+            _normalise_text(place["state"]),
+            _normalise_text(place["country_code"]),
+            "india"
+        ):
+            return None
 
     return dict(place)
+
+
+# --------------------------------------------------
+# INTERNATIONAL LOCATION MATCHING
+# --------------------------------------------------
+
+def _matches_qualifiers(item, qualifiers):
+
+    if not qualifiers:
+        return True
+
+    available = {
+        _normalise_text(item.get("admin1", "")),
+        _normalise_text(item.get("admin2", "")),
+        _normalise_text(item.get("country", "")),
+        _normalise_text(item.get("country_code", ""))
+    }
+
+    for qualifier in qualifiers:
+
+        requested = _normalise_text(qualifier)
+
+        if not requested:
+            continue
+
+        matched = any(
+            requested == value
+            or (
+                len(requested) >= 3
+                and (
+                    requested in value
+                    or value in requested
+                )
+            )
+            for value in available
+            if value
+        )
+
+        if not matched:
+            return False
+
+    return True
 
 
 # --------------------------------------------------
@@ -224,8 +310,7 @@ def _geocode(query, limit=10):
     ]
 
     city_name = parts[0]
-
-    state_name = parts[1] if len(parts) > 1 else ""
+    qualifiers = parts[1:]
 
     search_key = _normalise_text(city_name)
 
@@ -239,87 +324,75 @@ def _geocode(query, limit=10):
         city_name
     )
 
-    known = _known_place(search_key, state_name)
+    known = _known_place(search_key, qualifiers)
 
     if known:
         return [known]
 
-    known = _known_place(search_name, state_name)
+    known = _known_place(search_name, qualifiers)
 
     if known:
         return [known]
+
+    # IMPORTANT:
+    # No countryCode restriction.
+    # This allows worldwide city searches.
 
     params = {
         "name": search_name,
         "count": 10,
         "language": "en",
-        "format": "json",
-        "countryCode": "IN"
+        "format": "json"
     }
 
     data = _get_json(GEOCODING_URL, params)
 
     results = data.get("results") or []
 
-    indian_results = [
-        item for item in results
-        if str(item.get("country_code", "")).upper() == "IN"
-    ]
-
-    if state_name:
-
-        requested_state = _normalise_text(state_name)
-
-        state_matches = []
-
-        for item in indian_results:
-
-            actual_state = _normalise_text(
-                item.get("admin1", "")
-            )
-
-            if (
-                actual_state == requested_state
-                or requested_state in actual_state
-                or actual_state in requested_state
-            ):
-                state_matches.append(item)
-
-        indian_results = state_matches
-
-    if not indian_results:
-
-        known = _known_place(search_key, state_name)
-
-        if known:
-            return [known]
-
+    if not results:
         raise WeatherError(
-            f"Indian location '{original_query}' was not found. "
-            "Please check the spelling or try the city name alone."
+            f"Location '{original_query}' was not found. "
+            "Check the spelling or include the country."
         )
 
+    # Apply country/state/region qualifiers.
+    filtered_results = [
+        item for item in results
+        if _matches_qualifiers(item, qualifiers)
+    ]
+
+    if filtered_results:
+        results = filtered_results
+
+    elif qualifiers:
+        raise WeatherError(
+            f"Could not find '{original_query}'. "
+            "Please check the city, state or country."
+        )
+
+    # Prefer exact city-name matches.
     expected_name = _normalise_text(search_name)
 
     exact_matches = [
-        item for item in indian_results
+        item for item in results
         if _normalise_text(item.get("name", "")) == expected_name
     ]
 
     if exact_matches:
-        indian_results = exact_matches
+        results = exact_matches
 
+    # Keep Goa aliases working.
     if search_key in ("goa", "panaji", "panjim"):
 
         goa_results = [
-            item for item in indian_results
+            item for item in results
             if _normalise_text(item.get("admin1", "")) == "goa"
         ]
 
         if goa_results:
-            indian_results = goa_results
+            results = goa_results
 
-    return indian_results[:limit]
+    return results[:limit]
 
 
 # --------------------------------------------------
@@ -334,10 +407,8 @@ def _format_place(item):
             item.get("country_code") or ""
         ).upper()
 
-        if country != "IN":
-            raise WeatherError(
-                "Only Indian locations are supported."
-            )
+        if not country:
+            raise ValueError
 
         latitude = float(item["latitude"])
         longitude = float(item["longitude"])
@@ -381,7 +452,8 @@ def find_places(query, limit=5):
 
     if not places:
         raise WeatherError(
-            "No valid Indian locations were found."
+            "No valid locations were found. "
+            "Try including the country name."
         )
 
     return places[:limit]
@@ -407,13 +479,8 @@ def _resolve_location(city):
                 "lon": float(city["lon"])
             }
 
-            if not place["name"]:
+            if not place["name"] or not place["country"]:
                 raise ValueError
-
-            if place["country"] != "IN":
-                raise WeatherError(
-                    "Only Indian locations are currently supported."
-                )
 
             if not (
                 -90 <= place["lat"] <= 90
@@ -433,7 +500,7 @@ def _resolve_location(city):
 
     print("\n========== LOCATION VALIDATION ==========")
     print("City:", place["name"])
-    print("State:", place["state"])
+    print("State/Region:", place["state"])
     print("Country:", place["country"])
     print("Latitude:", place["lat"])
     print("Longitude:", place["lon"])
@@ -539,24 +606,8 @@ def _description(data):
 
 
 # --------------------------------------------------
-# TIMEZONE AND DATE HANDLING
+# LOCAL DATE AND TIME
 # --------------------------------------------------
-
-def _get_timezone(data):
-
-    timezone_data = data.get("timeZone") or {}
-
-    timezone_name = (
-        timezone_data.get("id")
-        or "Asia/Kolkata"
-    )
-
-    try:
-        ZoneInfo(timezone_name)
-        return timezone_name
-    except (KeyError, ValueError):
-        return "Asia/Kolkata"
-
 
 def _local_datetime(value, timezone_name):
 
@@ -572,13 +623,10 @@ def _local_datetime(value, timezone_name):
 
             value = value.strip()
 
-            # Convert UTC Z notation to an ISO timezone offset.
             if value.endswith("Z"):
                 value = value[:-1] + "+00:00"
 
-            # Google may return nanosecond precision.
-            # Python datetime supports microsecond precision.
-            # Keep the first 6 fractional digits.
+            # Handle Google's nanosecond timestamps.
             value = re.sub(
                 r"(\.\d{6})\d+(?=(?:[+-]\d{2}:\d{2})?$)",
                 r"\1",
@@ -594,10 +642,10 @@ def _local_datetime(value, timezone_name):
             parsed = parsed.replace(tzinfo=timezone.utc)
 
         return parsed.astimezone(
-            ZoneInfo(timezone_name)
+            _zone(timezone_name)
         )
 
-    except (ValueError, TypeError, KeyError) as exc:
+    except (ValueError, TypeError, OverflowError) as exc:
 
         print("\n========== TIME CONVERSION ERROR ==========")
         print("Value:", repr(value))
@@ -878,10 +926,9 @@ def get_forecast(city):
     try:
 
         timezone_name = _get_timezone(hourly_data)
+        local_zone = _zone(timezone_name)
 
-        current_time = datetime.now(
-            ZoneInfo(timezone_name)
-        )
+        current_time = datetime.now(local_zone)
 
         hourly = []
 
@@ -902,7 +949,7 @@ def get_forecast(city):
                 month,
                 day,
                 hour,
-                tzinfo=ZoneInfo(timezone_name)
+                tzinfo=local_zone
             )
 
             if local_dt < current_time.replace(
@@ -1032,6 +1079,7 @@ def get_forecast(city):
         print("\n========== GOOGLE FORECAST DEBUG ==========")
         print("City:", place["name"])
         print("Country:", place["country"])
+        print("Timezone:", timezone_name)
         print("Hourly entries:", len(hourly))
         print("Daily entries:", len(days))
         print("===========================================\n")
