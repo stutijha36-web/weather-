@@ -1,7 +1,8 @@
 
-from collections import defaultdict
-from datetime import datetime, timezone, timedelta
-from math import radians, sin, cos, sqrt, atan2
+import os
+import re
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 import requests
 import config
@@ -11,502 +12,1034 @@ class WeatherError(Exception):
     pass
 
 
-GEO_URL = "https://api.openweathermap.org/geo/1.0/direct"
+# config.py loads .env before this module reads the key.
+API_KEY = os.getenv("GOOGLE_WEATHER_API_KEY", "").strip()
+
+GOOGLE_BASE = "https://weather.googleapis.com/v1"
+GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
 
 SESSION = requests.Session()
-SESSION.headers.update({"User-Agent": "WeatherReportApp/2.0"})
-MAX_TIMEOUT = 20
+SESSION.headers.update({
+    "User-Agent": "WeatherNow/6.1"
+})
+
+TIMEOUT = 20
+
+
+# --------------------------------------------------
+# CITY ALIASES
+# --------------------------------------------------
 
 CITY_ALIASES = {
-    "manali": "Manali,Himachal Pradesh,IN",
-    "mussoorie": "Mussoorie,Uttarakhand,IN",
-    "goa": "Panaji,Goa,IN",
-    "seattle": "Seattle,Washington,US",
+    "goa": "Panaji",
+    "panaji": "Panaji",
+    "panjim": "Panaji",
+    "gurgaon": "Gurugram",
+    "gurugram": "Gurugram",
+    "delhi": "Delhi",
+    "new delhi": "New Delhi",
+    "manali": "Manali",
+    "mussoorie": "Mussoorie",
+    "jibhi": "Jibhi"
 }
 
 
+KNOWN_PLACES = {
+    "jibhi": {
+        "name": "Jibhi",
+        "state": "Himachal Pradesh",
+        "country_code": "IN",
+        "latitude": 31.59228,
+        "longitude": 77.35262
+    },
+    "panaji": {
+        "name": "Panaji",
+        "state": "Goa",
+        "country_code": "IN",
+        "latitude": 15.49574,
+        "longitude": 73.82624
+    },
+    "goa": {
+        "name": "Panaji",
+        "state": "Goa",
+        "country_code": "IN",
+        "latitude": 15.49574,
+        "longitude": 73.82624
+    },
+    "panjim": {
+        "name": "Panaji",
+        "state": "Goa",
+        "country_code": "IN",
+        "latitude": 15.49574,
+        "longitude": 73.82624
+    }
+}
+
+
+# --------------------------------------------------
+# GENERAL HELPERS
+# --------------------------------------------------
+
+def _normalise_text(value):
+    value = str(value or "").strip().lower()
+    value = re.sub(r"[^a-z0-9\s]", " ", value)
+    value = re.sub(r"\s+", " ", value)
+    return value.strip()
+
+
 def _get_json(url, params):
-    if not config.API_KEY:
-        raise WeatherError("API key missing. Check your .env file.")
+    response = None
 
     try:
-        response = SESSION.get(url, params=params, timeout=MAX_TIMEOUT)
+        response = SESSION.get(
+            url,
+            params=params,
+            timeout=TIMEOUT
+        )
+
         response.raise_for_status()
+
         data = response.json()
 
-        if not isinstance(data, (dict, list)):
-            raise WeatherError("Invalid response from weather service.")
+        if not isinstance(data, dict):
+            raise WeatherError(
+                "Invalid response from weather service."
+            )
 
         return data
 
-    except requests.exceptions.Timeout:
-        raise WeatherError("Weather service timed out.")
-    except requests.exceptions.ConnectionError:
-        raise WeatherError("Check your internet connection.")
+    except requests.exceptions.Timeout as exc:
+        raise WeatherError(
+            "Weather service timed out. Please try again."
+        ) from exc
+
+    except requests.exceptions.ConnectionError as exc:
+        raise WeatherError(
+            "Internet connection problem. Please check your connection."
+        ) from exc
+
     except requests.exceptions.HTTPError as exc:
-        if response.status_code == 401:
-            raise WeatherError("Invalid OpenWeatherMap API key.")
-        if response.status_code == 429:
-            raise WeatherError("Weather API request limit reached.")
-        if response.status_code == 404:
-            raise WeatherError("Location was not found.")
-        raise WeatherError("Weather service returned an HTTP error.") from exc
+
+        status = response.status_code if response is not None else 0
+
+        try:
+            error_details = response.json()
+        except (ValueError, AttributeError):
+            error_details = (
+                response.text[:300]
+                if response is not None
+                else "No response"
+            )
+
+        print("\n========== API ERROR ==========")
+        print("URL:", url)
+        print("Status:", status)
+        print("Response:", error_details)
+        print("===============================\n")
+
+        if status in (401, 403):
+            raise WeatherError(
+                "Google Weather API key is invalid, unauthorized, "
+                "or the API is not enabled."
+            ) from exc
+
+        if status == 400:
+            raise WeatherError(
+                "Invalid request sent to the weather service."
+            ) from exc
+
+        if status == 404:
+            raise WeatherError(
+                "Weather information was not found."
+            ) from exc
+
+        if status == 429:
+            raise WeatherError(
+                "Weather API request limit reached. Please try later."
+            ) from exc
+
+        raise WeatherError(
+            f"Weather service returned HTTP error {status}."
+        ) from exc
+
     except requests.exceptions.RequestException as exc:
-        raise WeatherError("Unable to connect to weather service.") from exc
+        raise WeatherError(
+            "Unable to connect to the weather service."
+        ) from exc
+
     except ValueError as exc:
-        raise WeatherError("Weather service returned invalid data.") from exc
+        raise WeatherError(
+            "Weather service returned invalid JSON."
+        ) from exc
 
 
-def _to_celsius(value):
-    value = float(value)
-    units = str(config.UNITS).lower()
-
-    if units == "metric":
-        return value
-    if units == "imperial":
-        return (value - 32) * 5 / 9
-    if units == "standard":
-        return value - 273.15
-
-    raise WeatherError("Invalid UNITS setting in config.py.")
+def _check_key():
+    if not API_KEY:
+        raise WeatherError(
+            "Google Weather API key is missing. "
+            "Add GOOGLE_WEATHER_API_KEY to your .env file "
+            "and restart Flask."
+        )
 
 
-def _wind_to_kmh(speed):
-    speed = float(speed)
+# --------------------------------------------------
+# KNOWN LOCATION HANDLING
+# --------------------------------------------------
 
-    if str(config.UNITS).lower() == "imperial":
-        return speed * 1.60934
+def _known_place(city_name, state_name=""):
 
-    return speed * 3.6
+    key = _normalise_text(city_name)
+    state = _normalise_text(state_name)
+
+    place = KNOWN_PLACES.get(key)
+
+    if not place:
+        return None
+
+    expected_state = _normalise_text(place["state"])
+
+    if state and state != expected_state:
+        return None
+
+    return dict(place)
 
 
-def _parse_city_query(city):
-    if not isinstance(city, str) or not city.strip():
-        raise WeatherError("Please enter a valid city name.")
+# --------------------------------------------------
+# CITY GEOCODING
+# --------------------------------------------------
 
-    city = city.strip()
-    return CITY_ALIASES.get(city.lower(), city)
+def _geocode(query, limit=10):
 
+    original_query = str(query or "").strip()
 
-def _distance_km(lat1, lon1, lat2, lon2):
-    earth_radius = 6371
+    if not original_query:
+        raise WeatherError(
+            "Please enter a valid city name."
+        )
 
-    lat1, lon1 = radians(float(lat1)), radians(float(lon1))
-    lat2, lon2 = radians(float(lat2)), radians(float(lon2))
+    parts = [
+        part.strip()
+        for part in original_query.split(",")
+        if part.strip()
+    ]
 
-    dlat = lat2 - lat1
-    dlon = lon2 - lon1
+    city_name = parts[0]
 
-    a = (
-        sin(dlat / 2) ** 2
-        + cos(lat1) * cos(lat2) * sin(dlon / 2) ** 2
+    state_name = parts[1] if len(parts) > 1 else ""
+
+    search_key = _normalise_text(city_name)
+
+    try:
+        limit = max(1, min(int(limit), 10))
+    except (TypeError, ValueError):
+        limit = 10
+
+    search_name = CITY_ALIASES.get(
+        search_key,
+        city_name
     )
 
-    return earth_radius * 2 * atan2(sqrt(a), sqrt(1 - a))
+    known = _known_place(search_key, state_name)
+
+    if known:
+        return [known]
+
+    known = _known_place(search_name, state_name)
+
+    if known:
+        return [known]
+
+    params = {
+        "name": search_name,
+        "count": 10,
+        "language": "en",
+        "format": "json",
+        "countryCode": "IN"
+    }
+
+    data = _get_json(GEOCODING_URL, params)
+
+    results = data.get("results") or []
+
+    indian_results = [
+        item for item in results
+        if str(item.get("country_code", "")).upper() == "IN"
+    ]
+
+    if state_name:
+
+        requested_state = _normalise_text(state_name)
+
+        state_matches = []
+
+        for item in indian_results:
+
+            actual_state = _normalise_text(
+                item.get("admin1", "")
+            )
+
+            if (
+                actual_state == requested_state
+                or requested_state in actual_state
+                or actual_state in requested_state
+            ):
+                state_matches.append(item)
+
+        indian_results = state_matches
+
+    if not indian_results:
+
+        known = _known_place(search_key, state_name)
+
+        if known:
+            return [known]
+
+        raise WeatherError(
+            f"Indian location '{original_query}' was not found. "
+            "Please check the spelling or try the city name alone."
+        )
+
+    expected_name = _normalise_text(search_name)
+
+    exact_matches = [
+        item for item in indian_results
+        if _normalise_text(item.get("name", "")) == expected_name
+    ]
+
+    if exact_matches:
+        indian_results = exact_matches
+
+    if search_key in ("goa", "panaji", "panjim"):
+
+        goa_results = [
+            item for item in indian_results
+            if _normalise_text(item.get("admin1", "")) == "goa"
+        ]
+
+        if goa_results:
+            indian_results = goa_results
+
+    return indian_results[:limit]
+
+
+# --------------------------------------------------
+# FORMAT LOCATION
+# --------------------------------------------------
+
+def _format_place(item):
+
+    try:
+
+        country = str(
+            item.get("country_code") or ""
+        ).upper()
+
+        if country != "IN":
+            raise WeatherError(
+                "Only Indian locations are supported."
+            )
+
+        latitude = float(item["latitude"])
+        longitude = float(item["longitude"])
+
+        if not (
+            -90 <= latitude <= 90
+            and -180 <= longitude <= 180
+        ):
+            raise ValueError
+
+        return {
+            "name": str(item["name"]),
+            "state": str(item.get("admin1") or ""),
+            "country": country,
+            "lat": latitude,
+            "lon": longitude
+        }
+
+    except (KeyError, TypeError, ValueError) as exc:
+        raise WeatherError(
+            "Location coordinates are unavailable."
+        ) from exc
 
 
 def find_places(query, limit=5):
-    query = _parse_city_query(query)
 
     try:
         limit = max(1, min(int(limit), 10))
     except (TypeError, ValueError):
         limit = 5
 
-    results = _get_json(
-        GEO_URL,
-        {"q": query, "limit": limit, "appid": config.API_KEY}
-    )
-
-    if not isinstance(results, list):
-        raise WeatherError("Invalid location response.")
+    results = _geocode(query, 10)
 
     places = []
 
     for item in results:
         try:
-            place = {
-                "name": str(item["name"]),
-                "state": str(item.get("state") or ""),
-                "country": str(item.get("country") or ""),
-                "lat": float(item["lat"]),
-                "lon": float(item["lon"]),
-            }
-
-            if (
-                place["name"]
-                and -90 <= place["lat"] <= 90
-                and -180 <= place["lon"] <= 180
-            ):
-                places.append(place)
-
-        except (KeyError, TypeError, ValueError):
+            places.append(_format_place(item))
+        except WeatherError:
             continue
 
-    return places
+    if not places:
+        raise WeatherError(
+            "No valid Indian locations were found."
+        )
 
+    return places[:limit]
+
+
+# --------------------------------------------------
+# LOCATION VALIDATION
+# --------------------------------------------------
 
 def _resolve_location(city):
+
     if isinstance(city, dict):
+
         try:
-            location = {
-                "name": str(city["name"]),
+
+            place = {
+                "name": str(city["name"]).strip(),
                 "state": str(city.get("state") or ""),
-                "country": str(city.get("country") or ""),
+                "country": str(
+                    city.get("country") or ""
+                ).upper(),
                 "lat": float(city["lat"]),
-                "lon": float(city["lon"]),
+                "lon": float(city["lon"])
             }
 
+            if not place["name"]:
+                raise ValueError
+
+            if place["country"] != "IN":
+                raise WeatherError(
+                    "Only Indian locations are currently supported."
+                )
+
             if not (
-                -90 <= location["lat"] <= 90
-                and -180 <= location["lon"] <= 180
+                -90 <= place["lat"] <= 90
+                and -180 <= place["lon"] <= 180
             ):
                 raise ValueError
 
-            return location
+        except (KeyError, TypeError, ValueError) as exc:
+            raise WeatherError(
+                "Invalid selected location."
+            ) from exc
 
-        except (KeyError, TypeError, ValueError):
-            raise WeatherError("Invalid selected location.")
+    else:
 
-    query = _parse_city_query(city)
+        results = _geocode(city, 10)
+        place = _format_place(results[0])
 
-    results = _get_json(
-        GEO_URL,
-        {"q": query, "limit": 5, "appid": config.API_KEY}
+    print("\n========== LOCATION VALIDATION ==========")
+    print("City:", place["name"])
+    print("State:", place["state"])
+    print("Country:", place["country"])
+    print("Latitude:", place["lat"])
+    print("Longitude:", place["lon"])
+    print("=========================================\n")
+
+    return place
+
+
+# --------------------------------------------------
+# GOOGLE WEATHER API
+# --------------------------------------------------
+
+def _google_request(endpoint, place, extra=None):
+
+    _check_key()
+
+    params = {
+        "key": API_KEY,
+        "location.latitude": place["lat"],
+        "location.longitude": place["lon"],
+        "unitsSystem": "METRIC"
+    }
+
+    if extra:
+        params.update(extra)
+
+    return _get_json(
+        f"{GOOGLE_BASE}/{endpoint}",
+        params
     )
 
-    if not isinstance(results, list) or not results:
-        raise WeatherError(f"Location '{city}' was not found.")
 
-    parts = [p.strip() for p in query.split(",")]
+# --------------------------------------------------
+# NUMBER HELPERS
+# --------------------------------------------------
 
-    if len(parts) >= 2:
-        state_requested = parts[-2].lower()
-        country_requested = parts[-1].upper()
+def _number(obj, key, default=0):
 
-        matching = [
-            item for item in results
-            if item.get("country", "").upper() == country_requested
-            and (
-                state_requested in item.get("state", "").lower()
-                or item.get("state", "").lower() in state_requested
-            )
-        ]
-
-        if not matching and len(parts[-1]) == 2:
-            matching = [
-                item for item in results
-                if item.get("country", "").upper() == country_requested
-            ]
-
-        if matching:
-            results = matching
-
-    item = results[0]
+    if not isinstance(obj, dict):
+        return float(default)
 
     try:
-        location = {
-            "name": str(item["name"]),
-            "state": str(item.get("state") or ""),
-            "country": str(item.get("country") or ""),
-            "lat": float(item["lat"]),
-            "lon": float(item["lon"]),
-        }
-    except (KeyError, TypeError, ValueError):
-        raise WeatherError("Location coordinates are unavailable.")
-
-    print("\n========== LOCATION DEBUG ==========")
-    print("Selected city:", location["name"])
-    print("State:", location["state"])
-    print("Country:", location["country"])
-    print("Latitude:", location["lat"])
-    print("Longitude:", location["lon"])
-    print("====================================\n")
-
-    return location
+        return float(obj.get(key, default))
+    except (TypeError, ValueError):
+        return float(default)
 
 
-def _get_weather_data(endpoint, location):
-    return _get_json(
-        f"{config.BASE_URL}/{endpoint}",
-        {
-            "lat": location["lat"],
-            "lon": location["lon"],
-            "appid": config.API_KEY,
-            "units": config.UNITS,
-        }
+def _degrees(obj):
+    return _number(obj, "degrees", 0)
+
+
+# --------------------------------------------------
+# WEATHER CONDITION AND ICON
+# --------------------------------------------------
+
+def _description(data):
+
+    condition = data.get("weatherCondition") or {}
+
+    condition_description = condition.get("description") or {}
+
+    description = condition_description.get("text") or "Unknown"
+
+    condition_type = str(
+        condition.get("type", "")
+    ).upper()
+
+    if "THUNDERSTORM" in condition_type:
+        icon = "11d"
+
+    elif any(word in condition_type for word in (
+        "SNOW", "SLEET", "ICE"
+    )):
+        icon = "13d"
+
+    elif "RAIN" in condition_type or "DRIZZLE" in condition_type:
+        icon = "09d" if "HEAVY" in condition_type else "10d"
+
+    elif any(word in condition_type for word in (
+        "FOG", "HAZE", "MIST"
+    )):
+        icon = "50d"
+
+    elif "WIND" in condition_type:
+        icon = "50d"
+
+    elif "PARTLY" in condition_type:
+        icon = "02d"
+
+    elif "MOSTLY_CLOUDY" in condition_type:
+        icon = "03d"
+
+    elif "CLOUD" in condition_type:
+        icon = "04d"
+
+    else:
+        icon = "01d"
+
+    if not data.get("isDaytime", True):
+        icon = icon.replace("d", "n")
+
+    return description, icon
+
+
+# --------------------------------------------------
+# TIMEZONE AND DATE HANDLING
+# --------------------------------------------------
+
+def _get_timezone(data):
+
+    timezone_data = data.get("timeZone") or {}
+
+    timezone_name = (
+        timezone_data.get("id")
+        or "Asia/Kolkata"
     )
 
-
-def _icon_url(icon_code):
-    if not icon_code:
-        return ""
-
-    return f"https://openweathermap.org/img/wn/{icon_code}@2x.png"
-
-
-def _local_datetime(timestamp, timezone_offset):
-    return (
-        datetime.fromtimestamp(timestamp, tz=timezone.utc)
-        + timedelta(seconds=timezone_offset)
-    )
+    try:
+        ZoneInfo(timezone_name)
+        return timezone_name
+    except (KeyError, ValueError):
+        return "Asia/Kolkata"
 
 
-def _local_time(timestamp, timezone_offset):
-    return _local_datetime(timestamp, timezone_offset).strftime("%I:%M %p")
+def _local_datetime(value, timezone_name):
 
+    if not value:
+        return None
 
-def _print_weather_diagnostics(city, location, data):
-    main = data.get("main", {})
-    timestamp = data.get("dt")
-    coords = data.get("coord", {})
+    try:
 
-    difference = "Unavailable"
-    if "lat" in coords and "lon" in coords:
-        difference = round(
-            _distance_km(
-                location["lat"], location["lon"],
-                coords["lat"], coords["lon"]
-            ), 3
+        if isinstance(value, datetime):
+            parsed = value
+
+        elif isinstance(value, str):
+
+            value = value.strip()
+
+            # Convert UTC Z notation to an ISO timezone offset.
+            if value.endswith("Z"):
+                value = value[:-1] + "+00:00"
+
+            # Google may return nanosecond precision.
+            # Python datetime supports microsecond precision.
+            # Keep the first 6 fractional digits.
+            value = re.sub(
+                r"(\.\d{6})\d+(?=(?:[+-]\d{2}:\d{2})?$)",
+                r"\1",
+                value
+            )
+
+            parsed = datetime.fromisoformat(value)
+
+        else:
+            return None
+
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+
+        return parsed.astimezone(
+            ZoneInfo(timezone_name)
         )
 
-    print("\n========== WEATHER API DEBUG ==========")
-    print("Requested city:", city)
-    print("API returned city:", data.get("name"))
-    print("Geocoded coordinates:", location["lat"], location["lon"])
-    print("API coordinates:", coords)
-    print("Coordinate difference (km):", difference)
-    print("Configured units:", config.UNITS)
-    print("Raw API temperature:", main.get("temp"))
+    except (ValueError, TypeError, KeyError) as exc:
 
-    if main.get("temp") is not None:
-        print("Converted Celsius:", round(_to_celsius(main["temp"]), 2))
+        print("\n========== TIME CONVERSION ERROR ==========")
+        print("Value:", repr(value))
+        print("Timezone:", repr(timezone_name))
+        print("Error:", repr(exc))
+        print("===========================================\n")
 
-    print("Feels like:", main.get("feels_like"))
-    print("Minimum:", main.get("temp_min"))
-    print("Maximum:", main.get("temp_max"))
-    print("Observation time:", (
-        datetime.fromtimestamp(timestamp, tz=timezone.utc)
-        if timestamp else "Unavailable"
-    ))
-    print("=======================================\n")
+        return None
 
 
-def _get_today_rain(location):
+def _format_time(value, timezone_name):
+
+    dt = _local_datetime(value, timezone_name)
+
+    if dt is None:
+        return "N/A"
+
+    return dt.strftime("%I:%M %p")
+
+
+# --------------------------------------------------
+# SUNRISE AND SUNSET
+# --------------------------------------------------
+
+def _get_sun_times(daily_data):
+
+    sunrise = "N/A"
+    sunset = "N/A"
+
+    timezone_name = _get_timezone(daily_data)
+
+    forecast_days = daily_data.get("forecastDays") or []
+
+    print("\n========== SUNRISE / SUNSET DEBUG ==========")
+    print("Timezone:", timezone_name)
+    print("Forecast days:", len(forecast_days))
+
+    for index, day in enumerate(forecast_days):
+
+        sun_events = day.get("sunEvents") or {}
+
+        print(f"Day {index + 1} sunEvents:", sun_events)
+
+        sunrise_value = sun_events.get("sunriseTime")
+        sunset_value = sun_events.get("sunsetTime")
+
+        if sunrise_value:
+
+            formatted_sunrise = _format_time(
+                sunrise_value,
+                timezone_name
+            )
+
+            if formatted_sunrise != "N/A":
+                sunrise = formatted_sunrise
+
+        if sunset_value:
+
+            formatted_sunset = _format_time(
+                sunset_value,
+                timezone_name
+            )
+
+            if formatted_sunset != "N/A":
+                sunset = formatted_sunset
+
+        if sunrise != "N/A" and sunset != "N/A":
+            break
+
+    print("Final sunrise:", sunrise)
+    print("Final sunset:", sunset)
+    print("============================================\n")
+
+    return sunrise, sunset
+
+
+# --------------------------------------------------
+# PRECIPITATION
+# --------------------------------------------------
+
+def _rain_info(data):
+
+    precipitation = data.get("precipitation") or {}
+
+    probability = precipitation.get("probability") or {}
+
+    qpf = precipitation.get("qpf") or {}
+
     try:
-        data = _get_weather_data("forecast", location)
-        offset = data.get("city", {}).get("timezone", 0)
+        chance = int(probability.get("percent", 0) or 0)
+        quantity = float(qpf.get("quantity", 0) or 0)
+    except (TypeError, ValueError):
+        chance = 0
+        quantity = 0.0
 
-        now = datetime.now(timezone.utc)
-        today = (now + timedelta(seconds=offset)).date()
+    precipitation_type = str(
+        probability.get("type", "")
+    ).upper()
 
-        upcoming = []
+    if precipitation_type == "SNOW":
+        description = (
+            "Snow precipitation forecast. "
+            "Check the weather condition for details."
+        )
 
-        for item in data.get("list", []):
-            timestamp = item.get("dt")
-            if not timestamp:
-                continue
+    elif quantity > 0:
+        description = "Forecast-derived precipitation amount."
 
-            forecast_utc = datetime.fromtimestamp(timestamp, tz=timezone.utc)
-            forecast_local = forecast_utc + timedelta(seconds=offset)
+    elif chance >= 60:
+        description = "High forecast probability of precipitation."
 
-            if forecast_utc > now and forecast_local.date() == today:
-                upcoming.append({
-                    "time": forecast_local.strftime("%I:%M %p"),
-                    "rain_chance": round(float(item.get("pop", 0)) * 100)
-                })
+    elif chance >= 30:
+        description = "Moderate forecast probability of precipitation."
 
-        if not upcoming:
-            return {
-                "rain_chance": None,
-                "rain_time": None,
-                "rain_description": "No remaining forecast periods today."
-            }
+    else:
+        description = "Low forecast precipitation probability."
 
-        highest = max(upcoming, key=lambda x: x["rain_chance"])
-        chance = highest["rain_chance"]
+    return chance, quantity, description
 
-        if chance >= 60:
-            description = "High chance of rain in a forecast period."
-        elif chance >= 30:
-            description = "Rain is possible in a forecast period."
-        else:
-            description = "Low rain probability in upcoming periods."
 
-        return {
-            "rain_chance": chance,
-            "rain_time": highest["time"],
-            "rain_description": description
-        }
+# --------------------------------------------------
+# DAILY FORECAST REQUEST
+# --------------------------------------------------
 
-    except (WeatherError, KeyError, TypeError, ValueError):
-        return {
-            "rain_chance": None,
-            "rain_time": None,
-            "rain_description": "Rain forecast unavailable."
-        }
+def _daily_data(place):
 
+    return _google_request(
+        "forecast/days:lookup",
+        place,
+        {"days": 6}
+    )
+
+
+# --------------------------------------------------
+# CURRENT WEATHER
+# --------------------------------------------------
 
 def get_current_weather(city):
-    location = _resolve_location(city)
-    data = _get_weather_data("weather", location)
+
+    place = _resolve_location(city)
+
+    current = _google_request(
+        "currentConditions:lookup",
+        place
+    )
+
+    daily_data = _daily_data(place)
 
     try:
-        main = data["main"]
-        weather_list = data["weather"]
 
-        if not weather_list:
-            raise ValueError("Missing weather information.")
+        temperature = _degrees(
+            current.get("temperature", {})
+        )
 
-        weather = weather_list[0]
-        wind = data.get("wind", {})
-        system = data.get("sys", {})
-        offset = data.get("timezone", 0)
+        feels_like = _degrees(
+            current.get("feelsLikeTemperature", {})
+        )
 
-        temperature = _to_celsius(main["temp"])
-        feels_like = _to_celsius(main["feels_like"])
-        temp_min = _to_celsius(main.get("temp_min", main["temp"]))
-        temp_max = _to_celsius(main.get("temp_max", main["temp"]))
+        daily = daily_data.get("forecastDays") or []
 
-        _print_weather_diagnostics(city, location, data)
+        temp_min = 0.0
+        temp_max = 0.0
 
-        rain = _get_today_rain(location)
+        if daily:
 
-        place = dict(location)
+            temp_min = _degrees(
+                daily[0].get("minTemperature", {})
+            )
+
+            temp_max = _degrees(
+                daily[0].get("maxTemperature", {})
+            )
+
+        description, icon = _description(current)
+
+        wind = current.get("wind") or {}
+
+        wind_speed = _number(
+            wind.get("speed", {}),
+            "value",
+            0
+        )
+
+        pressure = (
+            current.get("airPressure") or {}
+        ).get("meanSeaLevelMillibars", 0)
+
+        visibility = _number(
+            current.get("visibility", {}),
+            "distance",
+            0
+        )
+
+        sunrise, sunset = _get_sun_times(daily_data)
+
+        rain_chance, rain_amount, rain_description = (
+            _rain_info(current)
+        )
 
         result = {
-            "place": place,
-            "city": location["name"],
-            "country": location["country"],
-            "state": location["state"],
+
+            "place": dict(place),
+
+            "city": place["name"],
+            "country": place["country"],
+            "state": place["state"],
+
             "temp": round(temperature, 1),
             "feels_like": round(feels_like, 1),
+
             "temp_min": round(temp_min, 1),
             "temp_max": round(temp_max, 1),
-            "condition": weather.get("main", "Unknown"),
-            "description": weather.get("description", "").title(),
-            "icon": _icon_url(weather.get("icon")),
-            "humidity": main.get("humidity", 0),
-            "pressure": main.get("pressure", 0),
-            "wind_speed": round(_wind_to_kmh(wind.get("speed", 0)), 1),
-            "visibility": round(data.get("visibility", 0) / 1000, 1),
-            "sunrise": _local_time(system["sunrise"], offset) if system.get("sunrise") else "N/A",
-            "sunset": _local_time(system["sunset"], offset) if system.get("sunset") else "N/A",
-            "rain_chance": rain["rain_chance"],
-            "rain_time": rain["rain_time"],
-            "rain_description": rain["rain_description"],
+
+            "condition": description,
+            "description": description,
+            "icon": icon,
+
+            "humidity": current.get("relativeHumidity", 0),
+
+            "pressure": pressure,
+
+            "wind_speed": round(wind_speed, 1),
+
+            "visibility": round(visibility, 1),
+
+            "sunrise": sunrise,
+            "sunset": sunset,
+
+            "rain_chance": rain_chance,
+            "rain_time": None,
+            "rain_description": rain_description,
+
+            "precipitation": round(rain_amount, 2),
+
+            "uv_index": current.get("uvIndex", 0),
+
+            "cloud_cover": current.get("cloudCover", 0),
+
+            "observation_time": current.get("currentTime")
         }
 
-        print("\n========== FINAL DISPLAY DEBUG ==========")
-        print("API temperature:", main["temp"])
-        print("Python temperature:", temperature)
-        print("Final template temperature:", result["temp"])
-        print("=========================================\n")
+        print("\n========== GOOGLE WEATHER DEBUG ==========")
+        print("City:", place["name"])
+        print("Country:", place["country"])
+        print("Coordinates:", place["lat"], place["lon"])
+        print("Temperature:", result["temp"], "°C")
+        print("Condition:", result["description"])
+        print("Sunrise:", result["sunrise"])
+        print("Sunset:", result["sunset"])
+        print("Observation time:", result["observation_time"])
+        print("==========================================\n")
 
         return result
 
-    except (KeyError, IndexError, TypeError, ValueError) as exc:
-        raise WeatherError("Weather information is incomplete.") from exc
+    except (KeyError, TypeError, ValueError) as exc:
 
+        raise WeatherError(
+            "Google returned incomplete current weather data."
+        ) from exc
+
+
+# --------------------------------------------------
+# WEATHER FORECAST
+# --------------------------------------------------
 
 def get_forecast(city):
-    location = _resolve_location(city)
-    data = _get_weather_data("forecast", location)
+
+    place = _resolve_location(city)
+
+    hourly_data = _google_request(
+        "forecast/hours:lookup",
+        place,
+        {"hours": 120}
+    )
+
+    daily_data = _daily_data(place)
 
     try:
-        offset = data.get("city", {}).get("timezone", 0)
-        now = datetime.now(timezone.utc)
-        today_date = (now + timedelta(seconds=offset)).date()
 
-        grouped = defaultdict(list)
+        timezone_name = _get_timezone(hourly_data)
+
+        current_time = datetime.now(
+            ZoneInfo(timezone_name)
+        )
+
         hourly = []
 
-        for item in data.get("list", []):
-            timestamp = item.get("dt")
-            if not timestamp:
+        for item in hourly_data.get("forecastHours", []):
+
+            display = item.get("displayDateTime", {}) or {}
+
+            year = display.get("year")
+            month = display.get("month")
+            day = display.get("day")
+            hour = display.get("hours", 0)
+
+            if not all((year, month, day)):
                 continue
 
-            forecast_utc = datetime.fromtimestamp(timestamp, tz=timezone.utc)
-            local_dt = forecast_utc + timedelta(seconds=offset)
-            main = item.get("main", {})
-            weather_list = item.get("weather", [])
-
-            if not weather_list or "temp" not in main:
-                continue
-
-            weather = weather_list[0]
-            temperature = _to_celsius(main["temp"])
-            probability = round(float(item.get("pop", 0)) * 100)
-
-            entry = {
-                "datetime": local_dt,
-                "temperature": temperature,
-                "weather": weather,
-                "rain_chance": probability,
-            }
-
-            if local_dt.date() == today_date:
-                if forecast_utc > now:
-                    hourly.append({
-                        "time": local_dt.strftime("%I:%M %p"),
-                        "temperature": round(temperature, 1),
-                        "condition": weather.get("main", "Unknown"),
-                        "description": weather.get("description", "").title(),
-                        "icon": _icon_url(weather.get("icon")),
-                        "rain_chance": probability,
-                    })
-
-            elif local_dt.date() > today_date:
-                grouped[local_dt.date()].append(entry)
-
-        today_entries = [
-            item for items in grouped.values()
-            for item in items
-            if item["datetime"].date() == today_date
-        ]
-
-        today = None
-        if today_entries:
-            highest = max(today_entries, key=lambda x: x["rain_chance"])
-            today = {
-                "temp_min": round(min(x["temperature"] for x in today_entries), 1),
-                "temp_max": round(max(x["temperature"] for x in today_entries), 1),
-                "rain_chance": highest["rain_chance"],
-                "rain_time": highest["datetime"].strftime("%I:%M %p"),
-                "description": "Highest upcoming three-hour rain probability",
-            }
-
-        days = []
-
-        for forecast_date in sorted(grouped.keys())[:5]:
-            entries = grouped[forecast_date]
-            representative = min(
-                entries,
-                key=lambda x: abs(x["datetime"].hour - 12)
+            local_dt = datetime(
+                year,
+                month,
+                day,
+                hour,
+                tzinfo=ZoneInfo(timezone_name)
             )
 
-            temperatures = [x["temperature"] for x in entries]
+            if local_dt < current_time.replace(
+                minute=0,
+                second=0,
+                microsecond=0
+            ):
+                continue
 
-            days.append({
-                "day_name": forecast_date.strftime("%A"),
-                "date": forecast_date.strftime("%d %b"),
-                "temp_min": round(min(temperatures), 1),
-                "temp_max": round(max(temperatures), 1),
-                "condition": representative["weather"].get("main", "Unknown"),
-                "description": representative["weather"].get("description", "").title(),
-                "icon": _icon_url(representative["weather"].get("icon")),
-                "rain_chance": max(x["rain_chance"] for x in entries),
+            condition = item.get("weatherCondition", {})
+
+            description, icon = _description({
+                "weatherCondition": condition,
+                "isDaytime": item.get("isDaytime", True)
             })
 
-        return {
-            "place": dict(location),
-            "city": location["name"],
-            "country": location["country"],
-            "state": location["state"],
+            precipitation = item.get("precipitation", {}) or {}
+
+            probability = precipitation.get("probability", {}) or {}
+
+            hourly.append({
+
+                "time": local_dt.strftime("%I:%M %p"),
+
+                "temperature": round(
+                    _degrees(item.get("temperature", {})),
+                    1
+                ),
+
+                "condition": description,
+                "description": description,
+                "icon": icon,
+
+                "rain_chance": int(
+                    probability.get("percent", 0) or 0
+                )
+            })
+
+        today = None
+        days = []
+
+        forecast_days = daily_data.get("forecastDays", [])
+
+        for index, item in enumerate(forecast_days):
+
+            daytime = item.get("daytimeForecast", {}) or {}
+
+            nighttime = item.get("nighttimeForecast", {}) or {}
+
+            minimum = _degrees(
+                item.get("minTemperature", {})
+            )
+
+            maximum = _degrees(
+                item.get("maxTemperature", {})
+            )
+
+            precipitation = daytime.get("precipitation", {}) or {}
+
+            probability = precipitation.get("probability", {}) or {}
+
+            chance = int(probability.get("percent", 0) or 0)
+
+            condition_source = daytime or nighttime
+
+            description, icon = _description({
+                "weatherCondition": condition_source.get(
+                    "weatherCondition", {}
+                ),
+                "isDaytime": True
+            })
+
+            display_date = item.get("displayDate", {}) or {}
+
+            try:
+
+                date_obj = datetime(
+                    display_date["year"],
+                    display_date["month"],
+                    display_date["day"]
+                )
+
+            except (KeyError, TypeError, ValueError):
+                continue
+
+            day_data = {
+
+                "day_name": date_obj.strftime("%A"),
+                "date": date_obj.strftime("%d %b"),
+
+                "temp_min": round(minimum, 1),
+                "temp_max": round(maximum, 1),
+
+                "condition": description,
+                "description": description,
+                "icon": icon,
+
+                "rain_chance": chance
+            }
+
+            if index == 0:
+
+                today = {
+                    "temp_min": round(minimum, 1),
+                    "temp_max": round(maximum, 1),
+                    "rain_chance": chance,
+                    "rain_time": None,
+                    "description": description
+                }
+
+            else:
+                days.append(day_data)
+
+        result = {
+
+            "place": dict(place),
+
+            "city": place["name"],
+            "country": place["country"],
+            "state": place["state"],
+
             "today": today,
             "hourly": hourly,
-            "days": days,
+            "days": days[:5]
         }
 
-    except (KeyError, IndexError, TypeError, ValueError) as exc:
-        raise WeatherError("Unable to process the weather forecast.") from exc
+        print("\n========== GOOGLE FORECAST DEBUG ==========")
+        print("City:", place["name"])
+        print("Country:", place["country"])
+        print("Hourly entries:", len(hourly))
+        print("Daily entries:", len(days))
+        print("===========================================\n")
+
+        return result
+
+    except (KeyError, TypeError, ValueError) as exc:
+
+        raise WeatherError(
+            "Unable to process Google's weather forecast."
+        ) from exc
